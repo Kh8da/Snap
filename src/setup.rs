@@ -18,6 +18,10 @@ use windows_sys::Win32::{
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const APPS: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Snap";
 pub const SITE: &str = "https://github.com/Kh8da/Snap";
+pub const MAKER: &str = "https://github.com/Kh8da";
+pub const HOMEPAGE: &str = "https://kh8da.com";
+/// Fills in what it is for and leaves the amount to the giver.
+pub const DONATE: &str = "https://bunq.me/pouvid?description=Donate";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const EXE: &str = "Snap.exe";
 
@@ -133,7 +137,7 @@ pub fn open_settings() {
 }
 
 /// Files can stay locked for a moment after a program ends.
-fn patiently<T>(mut f: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+pub fn patiently<T>(mut f: impl FnMut() -> io::Result<T>) -> io::Result<T> {
     for _ in 0..50 {
         match f() {
             Err(e) if e.kind() != io::ErrorKind::NotFound => std::thread::sleep(Duration::from_millis(100)),
@@ -215,18 +219,7 @@ pub fn install(plan: &Plan, say: impl Fn(f32, &str)) -> Result<Option<String>, S
 
     say(0.6, "Adding Snap to Windows");
     com::shortcut(&start_menu(), &exe, "Take a screenshot");
-    let size = fs::metadata(&exe).map_or(0, |m| m.len() / 1024) as u32;
-    let gone = format!("{} --uninstall", quoted(&exe));
-    for (n, v) in [
-        ("DisplayName", "Snap"), ("DisplayVersion", VERSION), ("Publisher", "Kh8da"),
-        ("DisplayIcon", &exe.display().to_string()), ("InstallLocation", &dir.display().to_string()),
-        ("UninstallString", &gone), ("QuietUninstallString", &format!("{gone} --quiet")), ("URLInfoAbout", SITE),
-    ] {
-        reg::set_text(APPS, n, v);
-    }
-    for (n, v) in [("EstimatedSize", size), ("NoModify", 1), ("NoRepair", 1)] {
-        reg::set_number(APPS, n, v);
-    }
+    list_in_windows(&exe);
 
     // Moved to another folder: the old copy goes.
     if let Some(old) = before.filter(|d| !same(d, dir)) {
@@ -244,6 +237,23 @@ pub fn install(plan: &Plan, say: impl Fn(f32, &str)) -> Result<Option<String>, S
     say(0.95, "Starting Snap");
     Command::new(&exe).current_dir(dir).spawn().map_err(|e| format!("Snap is installed but did not start: {e}"))?;
     Ok(note)
+}
+
+/// Puts Snap among Windows' installed apps, with the version it has now.
+pub fn list_in_windows(exe: &Path) {
+    let size = fs::metadata(exe).map_or(0, |m| m.len() / 1024) as u32;
+    let dir = exe.parent().unwrap_or(exe);
+    let gone = format!("{} --uninstall", quoted(exe));
+    for (n, v) in [
+        ("DisplayName", "Snap"), ("DisplayVersion", VERSION), ("Publisher", "Kh8da"),
+        ("DisplayIcon", &exe.display().to_string()), ("InstallLocation", &dir.display().to_string()),
+        ("UninstallString", &gone), ("QuietUninstallString", &format!("{gone} --quiet")), ("URLInfoAbout", SITE),
+    ] {
+        reg::set_text(APPS, n, v);
+    }
+    for (n, v) in [("EstimatedSize", size), ("NoModify", 1), ("NoRepair", 1)] {
+        reg::set_number(APPS, n, v);
+    }
 }
 
 // ---- uninstall ----
@@ -275,7 +285,9 @@ pub fn uninstall(dir: &Path, keep_settings: bool, say: impl Fn(f32, &str)) -> Re
     } else {
         let _ = fs::remove_file(&ini);
     }
-    let _ = fs::remove_file(dir.join("snap.tmp"));
+    for left in ["snap.tmp", "Snap.new", "Snap.old"] {
+        let _ = fs::remove_file(dir.join(left));
+    }
     // Fails, as it should, when anything else is in there.
     let _ = fs::remove_dir(dir);
     let _ = fs::remove_file(start_menu());

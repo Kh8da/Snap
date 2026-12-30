@@ -9,7 +9,7 @@ use crate::{
     pixels::{self, Image},
     scene::Finish,
     screen::{self, Shot},
-    settings, snip, win,
+    settings, setup, snip, update, win,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -48,6 +48,7 @@ pub const WM_SETTINGS: u32 = WM_APP + 1;
 const WM_ACTION: u32 = WM_APP + 2;
 const WM_TRAY: u32 = WM_APP + 3;
 const WM_SAVED: u32 = WM_APP + 4;
+pub const WM_UPDATE: u32 = WM_APP + 5;
 const REST: usize = 1;
 
 static SAVING: AtomicUsize = AtomicUsize::new(0);
@@ -65,6 +66,10 @@ struct Saved {
     near: Option<Rect>,
 }
 
+pub fn window() -> HWND {
+    MAIN.get()
+}
+
 /// Queues something for the main window, so no window ever calls into another.
 pub fn post(a: Action) {
     QUEUE.with(|q| q.borrow_mut().push_back(a));
@@ -79,7 +84,7 @@ pub fn saved_config(r: io::Result<()>) {
     }
 }
 
-pub fn run(first_run: bool) {
+pub fn run(first_run: bool, updated: bool, show_settings: bool) {
     unsafe {
         TASKBAR.set(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()));
         let h = win::create(CLASS, "Snap", proc_, WS_EX_TOOLWINDOW, WS_POPUP, Rect::default(), ());
@@ -93,10 +98,20 @@ pub fn run(first_run: bool) {
         } else if first_run {
             let key = c.keys[0].map_or("the tray icon".into(), |k| k.name());
             post(Action::Notify(format!("Snap is ready. Press {key}, then drag an area or click a window.")));
+        } else if updated {
+            post(Action::Notify(format!("Snap is now version {}.", setup::VERSION)));
         }
+        if updated {
+            update::tidy();
+        }
+        if show_settings {
+            settings::show();
+        }
+        update::schedule(60);
         SetTimer(h, REST, 1500, None);
         win::run_messages();
         tray(NIM_DELETE);
+        update::stop();
         // Let a save that has already started finish.
         for _ in 0..500 {
             if SAVING.load(SeqCst) == 0 {
@@ -296,10 +311,14 @@ fn act(a: Action) {
     unsafe { SetTimer(MAIN.get(), REST, 700, None) };
 }
 
+/// Something of Snap is on the screen or being saved.
+pub fn busy() -> bool {
+    overlay::is_open() || bar::is_open() || note::is_open() || menu::is_open() || settings::is_open() || pin::count() > 0 || SAVING.load(SeqCst) > 0
+}
+
 /// Hands memory back to Windows once nothing is open.
 fn rest() {
-    let busy = overlay::is_open() || bar::is_open() || note::is_open() || menu::is_open() || settings::is_open() || pin::count() > 0;
-    if !busy && SAVING.load(SeqCst) == 0 {
+    if !busy() {
         gfx::stop();
     }
     if !overlay::is_open() {
@@ -331,6 +350,14 @@ unsafe extern "system" fn proc_(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRES
         WM_TIMER if w == REST => {
             KillTimer(h, REST);
             rest();
+        }
+        WM_TIMER if w == update::TIMER => {
+            KillTimer(h, update::TIMER);
+            update::tick();
+        }
+        WM_UPDATE => {
+            update::heard(&Box::from_raw(l as *mut String));
+            SetTimer(h, REST, 700, None);
         }
         WM_TRAY => match l as u32 {
             WM_LBUTTONUP => settings::show(),

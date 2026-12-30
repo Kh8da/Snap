@@ -1,6 +1,7 @@
 # Tests Snap, builds it, and puts the files for a release into dist\.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
+Remove-Item Env:SNAP_TEST_SERVER -ErrorAction Ignore
 cargo test --release
 if ($LASTEXITCODE) { throw 'The tests failed.' }
 # Keeps this computer's folder names out of the program.

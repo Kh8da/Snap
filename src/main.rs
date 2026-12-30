@@ -23,6 +23,7 @@ mod setup;
 mod shapes;
 mod snip;
 mod ui;
+mod update;
 mod win;
 mod wizard;
 
@@ -66,6 +67,12 @@ fn main() {
     let _ = BORN.set(Instant::now());
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |s: &str| args.iter().any(|a| a == s);
+    if has("--version") {
+        return println!("{}", setup::VERSION);
+    }
+    if has("--find-update") {
+        return print!("{}", update::find());
+    }
     // The installer, the program and the uninstaller are all this one file.
     let named_setup = std::env::current_exe().is_ok_and(|p| {
         p.file_stem().is_some_and(|n| n.to_string_lossy().to_lowercase().contains("setup"))
@@ -112,5 +119,5 @@ fn main() {
     if !known {
         let _ = config::update(|_| {});
     }
-    app::run(!known);
+    app::run(!known, has("--updated"), has("--settings"));
 }

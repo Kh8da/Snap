@@ -52,9 +52,15 @@ The installer and the settings both let you:
 ## Good to know
 
 - Works on Windows 10 and 11, 64-bit.
-- Snap never connects to the internet. The GitHub and Store buttons only open a page.
+- Snap goes online only to look for updates: a minute after it starts and then once a day. It asks GitHub for the latest release and sends nothing about you or your shots. Turn off **Update automatically** and it never goes online by itself.
 - Some games in exclusive fullscreen may come out black.
 - Settings live in `snap.ini` next to the program.
+
+## Updates
+
+Snap keeps itself up to date from the [releases](https://github.com/Kh8da/Snap/releases) on this page. It downloads a new version in the background, checks it against the SHA-256 checksum GitHub lists for it, and switches over while you are away from the PC. Your settings stay.
+
+**Settings > Update automatically** turns this off, and **Check now** looks right away. Versions before 1.1.0 cannot update themselves, so install 1.1.0 or later once by hand.
 
 ## Uninstall
 
@@ -76,6 +82,12 @@ Unattended use:
 SnapSetup.exe --quiet [--dir=C:\Folder] [--no-startup] [--keep-snipping-key] [--remove-snipping-tool]
 Snap.exe --uninstall --quiet [--keep-settings]
 ```
+
+## Made by
+
+[Kh8da](https://github.com/Kh8da) · [kh8da.com](https://kh8da.com)
+
+Snap is free. If you like it, you can [donate any amount](https://bunq.me/pouvid?description=Donate). The same links are at the bottom of Snap's settings.
 
 ## License
 

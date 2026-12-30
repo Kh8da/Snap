@@ -13,6 +13,7 @@ use crate::{
     shapes::TOOLS,
     snip,
     ui::{self, Anim, Glow, Sheet, FAINT, HAIR, HOVER, SOFT, WHITE},
+    update::{self, Stage},
     win,
 };
 use std::{cell::Cell, ptr::null_mut};
@@ -22,7 +23,7 @@ use windows_sys::Win32::{
 };
 
 const WIDTH: f32 = 860.;
-const HEIGHT: f32 = 656.;
+const HEIGHT: f32 = 694.;
 const WM_REFRESH: u32 = WM_APP + 41;
 const WM_REMOVED: u32 = WM_APP + 42;
 const BAD: u32 = 0xFFFF_7A70;
@@ -41,7 +42,11 @@ enum Id {
     /// PrtSc opens Snap rather than Snipping Tool.
     PrtSc,
     Snipping,
-    Site,
+    Updates,
+    /// Look for a new version now, or move to the one that was found.
+    Check,
+    /// Opens a web page.
+    Link(&'static str),
     Setup,
     Minimize,
     Close,
@@ -57,6 +62,8 @@ enum Look {
     Keys(String),
     /// Plain words in a button, and their colour.
     Words(String, u32),
+    /// The same with a picture in front.
+    Badge(Icon, &'static str),
     /// One of the window's own buttons.
     Corner(Icon),
 }
@@ -128,6 +135,7 @@ pub fn show() {
             SetForegroundWindow(OPEN.get());
             return;
         }
+        update::forget();
         let card = Card::new(WIDTH, HEIGHT);
         let at = card.f.rect;
         let snip = if snip::installed() { Snip::Here } else { Snip::Gone };
@@ -283,12 +291,33 @@ impl State {
         button(&mut o, r, name, Id::Snipping, word, color);
 
         let mut r = start(&mut o, second, y, concat!("Snap ", env!("CARGO_PKG_VERSION")), row * 2);
-        button(&mut o, r, "New versions and source code", Id::Site, "GitHub", WHITE);
+        toggle(&mut o, r, "Update automatically", Id::Updates, c.updates);
+        let (word, color) = match update::stage() {
+            Stage::Idle => ("Check now".into(), WHITE),
+            Stage::Checking => ("Checking…".into(), SOFT),
+            Stage::Current => ("Up to date".into(), SOFT),
+            Stage::Failed => ("Try again".into(), WHITE),
+            Stage::Ready(v) => (format!("Get {v}"), WHITE),
+        };
+        // To the left of the switch.
+        r.r -= u(42. + 18.);
+        button(&mut o, r, "", Id::Check, &word, color);
+        r.r += u(42. + 18.);
         r = next(&mut o, r, row);
-        if self.installed {
-            button(&mut o, r, "Remove Snap from this PC", Id::Setup, "Uninstall", WHITE);
-        } else {
-            button(&mut o, r, "Running without being installed", Id::Setup, "Install", WHITE);
+        let word = if self.installed { "Uninstall" } else { "Install" };
+        button(&mut o, r, "", Id::Setup, word, WHITE);
+        r.r -= text(word) + u(28. + 10.);
+        button(&mut o, r, "More", Id::Link(setup::SITE), "Source code", WHITE);
+
+        // Who made it, along the bottom.
+        let mut r = Rect::new(left + u(4.), u(HEIGHT - 52.), u(WIDTH - 28.), u(HEIGHT - 20.));
+        o.heads.push((r, "Made by Kh8da"));
+        let w = text("Donate") + u(28. + 21.);
+        o.items.push(Item { r: right(r, w, u(32.)), id: Id::Link(setup::DONATE), look: Look::Badge(Icon::Heart, "Donate") });
+        r.r -= w + u(14.);
+        for (word, link) in [("GitHub", setup::MAKER), ("kh8da.com", setup::HOMEPAGE)] {
+            button(&mut o, r, "", Id::Link(link), word, WHITE);
+            r.r -= text(word) + u(28. + 10.);
         }
         for (i, (id, icon)) in [(Id::Close, Icon::Close), (Id::Minimize, Icon::Minimize)].into_iter().enumerate() {
             let x = u(WIDTH - 46. - 36. * i as f32);
@@ -379,6 +408,11 @@ impl State {
                 }
                 Look::Keys(s) => {
                     ui::keycaps(c, s, r.l + u(6.), mid, k, WHITE);
+                }
+                Look::Badge(icon, s) => {
+                    c.round(r, 9. * k, 0x0DFF_FFFF, HAIR);
+                    c.icon(*icon, r.l as f32 + 13. * k, mid as f32 - 8. * k, 16. * k, WHITE);
+                    c.label(s, Rect { l: r.l + u(35.), ..r }, 13. * k, false, WHITE, Align::Left);
                 }
                 Look::Words(s, color) => {
                     let waiting = matches!(i.id, Id::Key(n) if self.record == Some(n));
@@ -504,8 +538,21 @@ fn use_(h: HWND, id: Id) {
             snipping(h);
             Ok(())
         }
-        Id::Site => {
-            snip::open(setup::SITE);
+        Id::Updates => {
+            slide(h, id, !c.updates);
+            let r = config::update(|c| c.updates ^= true);
+            update::schedule(3);
+            r
+        }
+        Id::Check => {
+            match update::stage() {
+                Stage::Ready(_) => update::apply(true),
+                _ => update::look(true),
+            }
+            Ok(())
+        }
+        Id::Link(to) => {
+            snip::open(to);
             Ok(())
         }
         Id::Setup => {
@@ -690,13 +737,25 @@ mod tests {
             let mut s = State {
                 card, view: Layout::default(), snip: Snip::Here, installed: true, hover: Some(Id::Key(3)), glow: Glow::default(), focus: None, record: Some(1), hint: "", anims: vec![], now: 0.,
             };
-            s.view = s.layout(&c);
-            let l = &s.view;
-            for i in &l.items {
-                assert_eq!(i.r.and(&Rect::new(0, 0, w, h)), i.r, "{:?} fits", i.id);
-                let apart = l.items.iter().filter(|o| o.id != i.id && o.r.touches(&i.r)).count();
-                assert_eq!(apart, 0, "{:?} overlaps nothing", i.id);
+            for (n, stage) in [Stage::Checking, Stage::Current, Stage::Failed, Stage::Ready("10.20.30".into()), Stage::Idle].into_iter().enumerate() {
+                update::set(stage);
+                s.view = s.layout(&c);
+                let l = &s.view;
+                for i in &l.items {
+                    assert_eq!(i.r.and(&Rect::new(0, 0, w, h)), i.r, "{:?} fits", i.id);
+                    let apart = l.items.iter().filter(|o| o.id != i.id && o.r.touches(&i.r)).count();
+                    assert_eq!(apart, 0, "{:?} overlaps nothing", i.id);
+                }
+                let (label, _) = l.labels.iter().find(|l| l.1 == "Update automatically").unwrap();
+                let check = l.items.iter().find(|i| i.id == Id::Check).unwrap();
+                let end = label.l + gfx::measure("Update automatically", 13.5 * k, false).0 as i32;
+                assert!(end + (10. * k) as i32 <= check.r.l, "the words and the button stay apart");
+                let mut img = float::picture(&mut s).img;
+                img.px.iter_mut().for_each(|p| *p |= 0xFF00_0000);
+                output::look(&img, &format!("settings-update-{n}-{k}"));
+                s.card.f.stale();
             }
+            let l = &s.view;
             let low = l.cards.iter().map(|c| c.b).max().unwrap();
             assert!(low <= h - (20. * k) as i32, "cards end at {low} of {h}");
             s.aim(false);

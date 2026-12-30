@@ -83,6 +83,8 @@ pub struct Config {
     pub keys: [Option<Hotkey>; 4],
     /// Snap turned off Windows' own use of PrtSc, and owes it back.
     pub prtsc_taken: bool,
+    /// Look for new versions and move to them.
+    pub updates: bool,
 }
 
 impl Default for Config {
@@ -98,6 +100,7 @@ impl Default for Config {
             folder: String::new(),
             keys: [k(0), k(MOD_CTRL), k(MOD_ALT), k(MOD_SHIFT)],
             prtsc_taken: false,
+            updates: true,
         }
     }
 }
@@ -147,6 +150,7 @@ impl Config {
                 "bar" => flag(&mut c.bar),
                 "auto_save" => flag(&mut c.auto_save),
                 "prtsc_taken" => flag(&mut c.prtsc_taken),
+                "updates" => flag(&mut c.updates),
                 "bar_items" => read_bits(v, &mut c.bar_items),
                 "tools" => read_bits(v, &mut c.tools),
                 "folder" => c.folder = v.into(),
@@ -166,9 +170,9 @@ impl Config {
 
     pub fn text(&self) -> String {
         let mut s = format!(
-            "full={}\r\nmagnifier={}\r\nbar={}\r\nbar_items={}\r\ntools={}\r\nauto_save={}\r\nfolder={}\r\nprtsc_taken={}\r\n",
+            "full={}\r\nmagnifier={}\r\nbar={}\r\nbar_items={}\r\ntools={}\r\nauto_save={}\r\nfolder={}\r\nprtsc_taken={}\r\nupdates={}\r\n",
             self.full as u8, self.magnifier as u8, self.bar as u8, bits(&self.bar_items),
-            bits(&self.tools), self.auto_save as u8, self.folder, self.prtsc_taken as u8
+            bits(&self.tools), self.auto_save as u8, self.folder, self.prtsc_taken as u8, self.updates as u8
         );
         for (n, k) in KEY_NAMES.iter().zip(&self.keys) {
             s += &format!("{n}={}\r\n", k.map_or("none".into(), |k| k.name()));
@@ -217,6 +221,7 @@ mod tests {
         c.bar_items = [true, false, true];
         c.tools[3] = false;
         c.prtsc_taken = true;
+        c.updates = false;
         c.folder = r"D:\My shots = good\ü".into();
         c.keys = [Hotkey::parse("Win+Shift+S"), None, Hotkey::parse("Ctrl+F12"), Hotkey::parse("Alt+Key222")];
         assert_eq!(Config::parse(&c.text()), c);
