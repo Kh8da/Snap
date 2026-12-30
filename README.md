@@ -10,7 +10,7 @@
 <a href="https://bunq.me/pouvid?description=Donate"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/donate-dark.svg"><img src="assets/readme/donate-light.svg" width="148" height="46" alt="Donate"></picture></a>
 </div>
 
-![The Snap editor](assets/readme/editor.png)
+<p align="center"><img src="assets/readme/capture.webp" width="760" alt="Dragging over a boarding pass copies it, then an arrow, a highlight and a blur go on in the editor"></p>
 
 **Snap is a free screenshot tool for Windows 10 and 11 that you can use instead of Snipping Tool.** It copies your shot the moment you let go of the mouse. You can also save it, draw on it or pin it to your screen, and hide the buttons you don't use.
 
@@ -37,11 +37,17 @@ If you'd rather not install anything, download `SnapTool.exe` and run it from an
 - **Simple mode** copies as soon as you let go. A small bar then offers Save, Draw and Pin.
 - **Full mode** opens the editor first: arrows, boxes, pen, text, highlighter and blur. `Tab` switches modes while capturing.
 - To leave without taking a shot, press `Esc` or click the X in the bar at the top.
+
+<p align="center"><img src="assets/readme/modes.webp" width="620" alt="Switching between Simple and Full in the bar at the top"></p>
+
 - **Pin** keeps a shot on top of your other windows. Scroll over it to resize it.
 - The magnifier shows single pixels and their colour.
-- You can change or hide every shortcut, button and drawing tool in the settings. Click the tray icon to open them.
 
-![Settings](assets/readme/settings.png)
+<p align="center"><img src="assets/readme/pin.webp" width="520" alt="A pinned shot stays above a chat window while it is made smaller and moved"></p>
+
+You can change or hide every shortcut, button and drawing tool in the settings. Click the tray icon to open them.
+
+<p align="center"><img src="assets/readme/settings.webp" width="760" alt="Turning off drawing tools and the magnifier in the settings"></p>
 
 ## Snap and Snipping Tool
 
