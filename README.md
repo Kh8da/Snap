@@ -6,6 +6,8 @@
 **A tiny screenshot tool for Windows. Press PrtSc, drag, done.**
 
 [Download the latest version](https://github.com/Kh8da/Snap/releases/latest)
+
+<a href="https://bunq.me/pouvid?description=Donate"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/donate-dark.svg"><img src="assets/readme/donate-light.svg" width="148" height="46" alt="Donate"></picture></a>
 </div>
 
 ![The Snap editor](assets/readme/editor.png)
@@ -87,7 +89,9 @@ Snap.exe --uninstall --quiet [--keep-settings]
 
 [Kh8da](https://github.com/Kh8da) · [kh8da.com](https://kh8da.com)
 
-Snap is free. If you like it, you can [donate any amount](https://bunq.me/pouvid?description=Donate). The same links are at the bottom of Snap's settings.
+Snap is free. If you like it, you can donate any amount you want:
+
+<a href="https://bunq.me/pouvid?description=Donate"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/donate-dark.svg"><img src="assets/readme/donate-light.svg" width="148" height="46" alt="Donate"></picture></a>
 
 ## License
 
