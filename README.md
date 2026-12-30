@@ -36,6 +36,7 @@ If you'd rather not install anything, download `Snap.exe` and run it from any fo
 
 - **Simple mode** copies as soon as you let go. A small bar then offers Save, Draw and Pin.
 - **Full mode** opens the editor first: arrows, boxes, pen, text, highlighter and blur. `Tab` switches modes while capturing.
+- To leave without taking a shot, press `Esc` or click the X in the bar at the top.
 - **Pin** keeps a shot on top of your other windows. Scroll over it to resize it.
 - The magnifier shows single pixels and their colour.
 - You can change or hide every shortcut, button and drawing tool in the settings. Click the tray icon to open them.

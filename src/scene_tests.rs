@@ -103,6 +103,25 @@ fn the_switch_and_tab_change_mode_without_starting_a_shot() {
 }
 
 #[test]
+fn the_x_beside_the_switch_leaves_in_either_mode() {
+    for full in [false, true] {
+        let mut s = scene(full);
+        let [all, a, b, x] = s.switch().unwrap();
+        assert!(all.and(&x) == x && !x.touches(&a) && !x.touches(&b));
+        let p = ((x.l + x.r) / 2, (x.t + x.b) / 2);
+        s.moved(p);
+        assert_eq!(s.pointer(), Pointer::Arrow);
+        settle(&mut s);
+        assert_eq!(s.motion.glow.level(x), 1.);
+        assert_eq!(s.pressed(p), Out::Cancel);
+        assert!(s.full == full && s.phase == Phase::Idle);
+        // Just beside it nothing happens.
+        assert_eq!(s.pressed((x.l - 3, p.1)), Out::None);
+        assert!(s.full == full && s.phase == Phase::Idle);
+    }
+}
+
+#[test]
 fn full_mode_waits_and_copies_only_when_asked() {
     let mut s = scene(true);
     assert_eq!(drag(&mut s, (2400, 500), (2699, 699)), Out::None);
@@ -264,6 +283,11 @@ fn partial_redraws_leave_nothing_stale() {
     check(&mut s, "hovering another window");
     s.key(VK_TAB, false, false);
     s.key(VK_TAB, false, false);
+    for i in [1, 3] {
+        let r = s.switch().unwrap()[i];
+        s.moved((r.l + 9, r.t + 9));
+        check(&mut s, "pointing at the switch and the X");
+    }
     s.moved((2400, 420));
     check(&mut s, "changing monitor");
     s.pressed((2400, 420));
@@ -307,6 +331,10 @@ fn looks() {
     let mut s = scene(false);
     s.moved((2700, 560));
     picture(&mut s, "1-idle", Rect::new(2200, 0, 4200, 1000));
+    let r = s.switch().unwrap();
+    picture(&mut s, "8-exit", r[0].grow(24));
+    s.moved((r[3].l + 20, r[3].t + 12));
+    picture(&mut s, "8-exit-hot", r[0].grow(24));
     s.moved((4300, 500));
     settle(&mut s);
     s.moved((4460, 500));

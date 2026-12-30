@@ -8,7 +8,7 @@ use crate::{
     pixels::{self, Image},
     screen::{Monitor, Shot},
     shapes::{flatten, Shape, Tool, COLORS, SIZES, TOOLS},
-    ui::{self, Anim, Glow, Spring, Sprite, CHOSEN, FAINT, HAIR, HOVER, INK, SOFT, WHITE},
+    ui::{self, Anim, Glow, Spring, Sprite, CHOSEN, FAINT, HAIR, INK, SOFT, WHITE},
 };
 use std::{cell::RefCell, hash::{DefaultHasher, Hash, Hasher}, rc::Rc};
 
@@ -226,16 +226,18 @@ impl Scene {
 
     // ---- layout ----
 
-    fn switch(&self) -> Option<[Rect; 3]> {
+    /// The panel at the top while nothing is chosen yet: Simple, Full and the way out.
+    fn switch(&self) -> Option<[Rect; 4]> {
         if self.phase != Phase::Idle {
             return None;
         }
         let m = self.mon();
         let u = |v: f32| (v * m.scale).round() as i32;
-        let (w, h) = (u(222.), u(44.));
+        let (w, h) = (u(272.), u(44.));
         let p = Rect::xywh((m.rect.l + m.rect.r - w) / 2, m.rect.t + u(28.), w, h);
         let half = |i: i32| Rect::xywh(p.l + u(5.) + i * u(80.), p.t + u(5.), u(80.), h - u(10.));
-        Some([p, half(0), half(1)])
+        let close = Rect::new(p.r - u(45.), p.t + u(5.), p.r - u(5.), p.b - u(5.));
+        Some([p, half(0), half(1), close])
     }
 
     fn bar(&self) -> Option<Bar> {
@@ -501,7 +503,7 @@ impl Scene {
             v.push(still(Kind::Label, r, key(s)));
         }
         if let Some(s) = self.switch() {
-            let k = key((mo.thumb.x, mo.thumb.v, s[1].has(self.at), s[2].has(self.at)));
+            let k = key((mo.thumb.x, mo.thumb.v, mo.glow.key()));
             v.push(still(Kind::Switch, s[0], k));
         }
         if let Some(b) = self.bar() {
@@ -609,7 +611,14 @@ impl Scene {
         }
 
         if self.bar().is_none() {
-            (self.motion.glow, self.motion.tip_now, self.motion.tip) = (Glow::default(), None, Anim::still(0.));
+            (self.motion.tip_now, self.motion.tip) = (None, Anim::still(0.));
+            if let Some([_, a, b, close]) = self.switch() {
+                let other = if self.full { a } else { b };
+                let lit = [other, close].into_iter().find(|r| r.has(self.at)).map(|r| (r, true));
+                self.motion.glow.aim(lit, 0., self.motion.on);
+            } else {
+                self.motion.glow = Glow::default();
+            }
         }
 
         let (lit2, views2) = (self.lit(), self.views());
@@ -691,7 +700,10 @@ impl Scene {
     fn do_press(&mut self, p: (i32, i32)) -> Out {
         match self.phase {
             Phase::Idle => {
-                if let Some([all, simple, full]) = self.switch() {
+                if let Some([all, simple, full, close]) = self.switch() {
+                    if close.has(p) {
+                        return Out::Cancel;
+                    }
                     if all.has(p) {
                         self.full = full.has(p) || self.full && !simple.has(p);
                         return Out::None;
@@ -1163,17 +1175,19 @@ impl Scene {
     }
 
     fn draw_switch(&self, c: &Canvas) {
-        let Some([p, a, b]) = self.switch() else { return };
+        let Some([p, a, b, close]) = self.switch() else { return };
         let k = self.mon().scale;
-        for r in [a, b] {
-            if r.has(self.at) && r.has(self.at) != (r == if self.full { b } else { a }) {
-                c.round(r, 9. * k, HOVER, 0);
-            }
-        }
+        let u = |v: f32| (v * k).round() as i32;
+        self.motion.glow.draw(c, p, 9. * k);
         let s = self.motion.thumb;
         ui::tabs(c, [a, b], ["Simple", "Full"], (s.x / 100., (s.v.abs() * 0.022).min(12.) * k), 9. * k, 13. * k, k);
         let w = ui::keycaps_width("Tab", k);
-        ui::keycaps(c, "Tab", (b.r + p.r - w) / 2 + (1. * k) as i32, (p.t + p.b) / 2, k, SOFT);
+        let hair = close.l - u(5.);
+        ui::keycaps(c, "Tab", (b.r + hair - w) / 2, (p.t + p.b) / 2, k, SOFT);
+        c.fill(Rect::new(hair, p.t + u(12.), hair + 1, p.b - u(12.)), HAIR);
+        let color = ui::mix(SOFT, WHITE, self.motion.glow.level(close));
+        c.icon(Icon::Close, (close.l + close.r) as f32 / 2. - 8. * k, close.t as f32 + 3. * k, 16. * k, color);
+        c.label("ESC", Rect::new(close.l, close.t + u(18.), close.r, close.b - u(2.)), 9.5 * k, true, color, Align::Center);
     }
 
     /// The toolbar, or the row of colours and sizes under it.
