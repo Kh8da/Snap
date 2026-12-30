@@ -11,10 +11,11 @@ use std::{
 };
 use windows_sys::Win32::{
     Foundation::*,
-    System::Threading::*,
+    System::{Ole::OleInitialize, Threading::*},
     UI::WindowsAndMessaging::*,
 };
 
+const ABOUT: &str = "Take a screenshot";
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const APPS: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Snap";
 pub const SITE: &str = "https://github.com/Kh8da/Snap";
@@ -23,7 +24,9 @@ pub const HOMEPAGE: &str = "https://kh8da.com";
 /// Fills in what it is for and leaves the amount to the giver.
 pub const DONATE: &str = "https://bunq.me/pouvid?description=Donate";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-const EXE: &str = "Snap.exe";
+pub const EXE: &str = "SnapTool.exe";
+/// The name until 1.1.1. Discord takes any Snap.exe for the game MARVEL SNAP.
+const OLD_EXE: &str = "Snap.exe";
 
 // ---- start with Windows ----
 
@@ -44,7 +47,13 @@ pub fn set_start_with_windows(exe: &Path, on: bool) -> bool {
 /// Where Snap is installed now, if it is.
 pub fn home() -> Option<PathBuf> {
     let d = PathBuf::from(reg::text(APPS, "InstallLocation")?);
-    d.join(EXE).exists().then_some(d)
+    program_in(&d).exists().then_some(d)
+}
+
+/// The program file in `dir`, which an older version may have left under its old name.
+fn program_in(dir: &Path) -> PathBuf {
+    let old = dir.join(OLD_EXE);
+    if old.exists() && !dir.join(EXE).exists() { old } else { dir.join(EXE) }
 }
 
 pub fn default_dir() -> PathBuf {
@@ -54,7 +63,7 @@ pub fn default_dir() -> PathBuf {
 /// True when this very program is the installed one.
 pub fn is_installed_copy() -> bool {
     let me = std::env::current_exe().unwrap_or_default();
-    home().is_some_and(|d| same(&d.join(EXE), &me))
+    home().is_some_and(|d| same(&program_in(&d), &me))
 }
 
 fn same(a: &Path, b: &Path) -> bool {
@@ -71,6 +80,44 @@ pub fn dir_in(picked: PathBuf) -> PathBuf {
 
 fn start_menu() -> PathBuf {
     PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join(r"Microsoft\Windows\Start Menu\Programs\Snap.lnk")
+}
+
+// ---- the old name ----
+
+/// Gives a copy that is still called Snap.exe its present name and starts it
+/// again. True when that one has taken over.
+pub fn leave_old_name(args: &[String]) -> bool {
+    let me = std::env::current_exe().unwrap_or_default();
+    if !me.file_name().is_some_and(|n| n.eq_ignore_ascii_case(OLD_EXE)) {
+        return false;
+    }
+    let (installed, startup, now) = (is_installed_copy(), starts_with_windows(&me), me.with_file_name(EXE));
+    let start = || {
+        if startup {
+            set_start_with_windows(&now, true);
+        }
+        Command::new(&now).args(args).arg("--again").spawn().map(|_| ())
+    };
+    if rename_and(&me, &now, start).is_err() {
+        if startup {
+            set_start_with_windows(&me, true);
+        }
+        return false;
+    }
+    if installed {
+        unsafe { OleInitialize(null()) };
+        com::shortcut(&start_menu(), &now, ABOUT);
+        list_in_windows(&now);
+    }
+    true
+}
+
+/// The old name comes back when `start` fails.
+fn rename_and(from: &Path, to: &Path, start: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
+    fs::rename(from, to)?;
+    start().inspect_err(|_| {
+        let _ = fs::rename(to, from);
+    })
 }
 
 // ---- the running copy ----
@@ -114,7 +161,7 @@ fn close_running(only: Option<&Path>) -> bool {
     match running() {
         Ok(None) => true,
         Err(()) => false,
-        Ok(Some(r)) => only.is_some_and(|d| !same(&d.join(EXE), &r.exe)) || unsafe {
+        Ok(Some(r)) => only.is_some_and(|d| !same(&program_in(d), &r.exe)) || unsafe {
             PostMessageW(r.window, WM_CLOSE, 0, 0);
             WaitForSingleObject(r.process, 9000) == WAIT_OBJECT_0
         },
@@ -171,7 +218,7 @@ impl Plan {
     /// What the installer suggests: the present choices when updating.
     pub fn suggest() -> Self {
         let dir = default_dir();
-        let startup = home().is_none_or(|d| starts_with_windows(&d.join(EXE)));
+        let startup = home().is_none_or(|d| starts_with_windows(&program_in(&d)));
         Self { startup, prtsc: settings_for(&dir).owns_prtsc(), remove_snip: false, dir }
     }
 }
@@ -213,17 +260,20 @@ pub fn install(plan: &Plan, say: impl Fn(f32, &str)) -> Result<Option<String>, S
     }
     fs::write(dir.join("snap.ini"), cfg.text()).map_err(|e| format!("Your choices could not be saved: {e}"))?;
     let mut note = None;
-    if plan.startup != starts_with_windows(&exe) && !set_start_with_windows(&exe, plan.startup) && plan.startup {
+    if !set_start_with_windows(&exe, plan.startup) && plan.startup {
         note = Some("Snap could not be set to start with Windows.".to_string());
     }
 
     say(0.6, "Adding Snap to Windows");
-    com::shortcut(&start_menu(), &exe, "Take a screenshot");
+    com::shortcut(&start_menu(), &exe, ABOUT);
     list_in_windows(&exe);
 
+    if !same(&me, &dir.join(OLD_EXE)) {
+        let _ = patiently(|| fs::remove_file(dir.join(OLD_EXE)));
+    }
     // Moved to another folder: the old copy goes.
     if let Some(old) = before.filter(|d| !same(d, dir)) {
-        let _ = patiently(|| fs::remove_file(old.join(EXE)));
+        let _ = patiently(|| fs::remove_file(program_in(&old)));
         let _ = fs::remove_file(old.join("snap.ini"));
         let _ = fs::remove_dir(old);
     }
@@ -260,7 +310,7 @@ pub fn list_in_windows(exe: &Path) {
 
 /// Removes Snap from `dir`. Only files Snap made are deleted.
 pub fn uninstall(dir: &Path, keep_settings: bool, say: impl Fn(f32, &str)) -> Result<(), String> {
-    let exe = dir.join(EXE);
+    let exe = program_in(dir);
     say(0.2, "Closing Snap");
     if !close_running(Some(dir)) {
         return Err("Snap is still running. Quit it from the tray, then try again.".into());
@@ -274,7 +324,7 @@ pub fn uninstall(dir: &Path, keep_settings: bool, say: impl Fn(f32, &str)) -> Re
     }
     say(0.7, "Removing files");
     match patiently(|| fs::remove_file(&exe)) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(format!("Snap.exe could not be deleted: {e}")),
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(format!("Snap could not be deleted: {e}")),
         _ => {}
     }
     if starts_with_windows(&exe) {
@@ -285,7 +335,7 @@ pub fn uninstall(dir: &Path, keep_settings: bool, say: impl Fn(f32, &str)) -> Re
     } else {
         let _ = fs::remove_file(&ini);
     }
-    for left in ["snap.tmp", "Snap.new", "Snap.old"] {
+    for left in ["snap.tmp", "Snap.new", "Snap.old", "SnapTool.new", "SnapTool.old", OLD_EXE] {
         let _ = fs::remove_file(dir.join(left));
     }
     // Fails, as it should, when anything else is in there.
@@ -345,5 +395,23 @@ mod tests {
         assert_eq!(dir_in(r"D:\Apps".into()), PathBuf::from(r"D:\Apps\Snap"));
         assert_eq!(dir_in(r"D:\Apps\snap".into()), PathBuf::from(r"D:\Apps\snap"));
         assert_eq!(dir_in(r"D:\".into()), PathBuf::from(r"D:\Snap"));
+    }
+
+    #[test]
+    fn the_old_name_is_found_and_left_behind() {
+        let dir = std::env::current_dir().unwrap().join("target/test-out/names");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let (old, new) = (dir.join(OLD_EXE), dir.join(EXE));
+        assert_eq!(program_in(&dir), new);
+        fs::write(&old, "one").unwrap();
+        assert_eq!(program_in(&dir), old);
+        // It does not start under its new name.
+        assert!(rename_and(&old, &new, || Err(io::Error::other("no"))).is_err());
+        assert!(old.exists() && !new.exists());
+        rename_and(&old, &new, || Ok(())).unwrap();
+        assert!(!old.exists() && new.exists());
+        fs::write(&old, "two").unwrap();
+        assert_eq!(program_in(&dir), new, "the present name comes first");
     }
 }

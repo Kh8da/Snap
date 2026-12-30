@@ -1,10 +1,15 @@
 [package]
 name = "snap"
-version = "1.1.1"
+version = "1.1.2"
 edition = "2021"
 description = "A tiny screenshot tool for Windows"
 license = "MIT"
 repository = "https://github.com/Kh8da/Snap"
+
+# Not snap.exe: Discord takes that for the game MARVEL SNAP.
+[[bin]]
+name = "snaptool"
+path = "src/main.rs"
 
 [dependencies]
 windows-sys = { version = "0.61", features = [

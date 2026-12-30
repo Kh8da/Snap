@@ -17,6 +17,6 @@ if ($LASTEXITCODE) { throw 'The build failed.' }
 Remove-Item Env:CARGO_ENCODED_RUSTFLAGS
 New-Item -ItemType Directory -Force dist | Out-Null
 # One program: its name decides whether it installs or just runs.
-Copy-Item target\release\snap.exe dist\SnapSetup.exe -Force
-Copy-Item target\release\snap.exe dist\Snap.exe -Force
+# Snap.exe is what 1.1.0 and 1.1.1 download to update themselves. It renames itself to SnapTool.exe.
+foreach ($name in 'SnapSetup.exe', 'SnapTool.exe', 'Snap.exe') { Copy-Item target\release\snaptool.exe dist\$name -Force }
 Get-FileHash dist\*.exe | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" }

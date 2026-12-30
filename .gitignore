@@ -1,6 +1,6 @@
 /target/
 /dist/
 /docs/
-/Snap.exe
+/Snap*.exe
 /snap.ini
 /snap.tmp

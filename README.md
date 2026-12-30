@@ -21,7 +21,7 @@ Snap copies your shot the moment you let go of the mouse. You can also save it, 
 
 Snap is not code-signed, so Windows may show a blue "Windows protected your PC" window the first time. Choose **More info**, then **Run anyway**. Each release lists SHA-256 checksums, and you can build it yourself from this source.
 
-If you'd rather not install anything, download `Snap.exe` and run it from any folder. It's the same program.
+If you'd rather not install anything, download `SnapTool.exe` and run it from any folder. It's the same program.
 
 ![The installer](assets/readme/installer.png)
 
@@ -83,7 +83,7 @@ Unattended use:
 
 ```powershell
 SnapSetup.exe --quiet [--dir=C:\Folder] [--no-startup] [--keep-snipping-key] [--remove-snipping-tool]
-Snap.exe --uninstall --quiet [--keep-settings]
+SnapTool.exe --uninstall --quiet [--keep-settings]
 ```
 
 ## Made by

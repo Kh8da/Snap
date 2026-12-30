@@ -94,6 +94,9 @@ fn main() {
         }
         return wizard::run(from);
     }
+    if setup::leave_old_name(&args) {
+        return;
+    }
     let again = has("--again");
     let mut tries = if again { 30 } else { 1 };
     while !only_copy() {

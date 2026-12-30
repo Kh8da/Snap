@@ -8,7 +8,7 @@ use crate::{
     config,
     gfx::wide,
     settings,
-    setup::{self, patiently, SITE, VERSION},
+    setup::{self, patiently, EXE, SITE, VERSION},
 };
 use std::{
     cell::{Cell, RefCell},
@@ -209,7 +209,10 @@ fn swap(exe: &Path, start: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
 pub fn tidy() {
     std::thread::spawn(|| {
         let exe = std::env::current_exe().unwrap_or_default();
-        let _ = patiently(|| fs::remove_file(beside(&exe).1));
+        // Up to 1.1.1 it was called Snap.exe, which leaves a Snap.old.
+        for old in [beside(&exe).1, exe.with_file_name("Snap.old")] {
+            let _ = patiently(|| fs::remove_file(&old));
+        }
         if setup::is_installed_copy() {
             setup::list_in_windows(&exe);
         }
@@ -239,7 +242,7 @@ fn fetch() -> Result<Option<String>, String> {
     let (new, _) = beside(&std::env::current_exe().map_err(|e| e.to_string())?);
     // It may still be there from last time.
     if fs::read(&new).map(|b| sha256(&b)).ok().as_ref() != Some(&r.sha256) {
-        let bytes = get(&format!("{}/releases/download/v{}/Snap.exe", TEST.unwrap_or(SITE), r.version), 32 << 20)?;
+        let bytes = get(&format!("{}/releases/download/v{}/{EXE}", TEST.unwrap_or(SITE), r.version), 32 << 20)?;
         if sha256(&bytes) != r.sha256 {
             return Err("The download was damaged, so it was thrown away.".into());
         }
@@ -257,7 +260,7 @@ fn fetch() -> Result<Option<String>, String> {
 #[derive(PartialEq, Debug)]
 struct Release {
     version: String,
-    /// Of Snap.exe, as GitHub worked it out when it was uploaded.
+    /// Of the program file, as GitHub worked it out when it was uploaded.
     sha256: String,
 }
 
@@ -270,7 +273,7 @@ impl Release {
         let mut rest = json;
         loop {
             let (name, after) = field(rest, "name")?;
-            if name == "Snap.exe" {
+            if name == EXE {
                 let sha256 = field(after, "digest")?.0.strip_prefix("sha256:")?;
                 return (sha256.len() == 64).then(|| Self { version: version.into(), sha256: sha256.into() });
             }
@@ -375,10 +378,10 @@ mod tests {
     fn a_release_is_read() {
         let (a, b) = ("a".repeat(64), "b".repeat(64));
         let page = |tag: &str, sha: &str| format!(
-            r#"{{"tag_name": "{tag}", "name":"Snap 9", "body":"says \"tag_name\":\"v99.0.0\" and \"name\":\"Snap.exe\",\"digest\":\"sha256:x\"",
-            "assets":[{{"name":"SnapSetup.exe","label":null,"digest":"sha256:{b}"}},{{"name" : "Snap.exe","label":"","digest": "sha256:{sha}"}}]}}"#);
+            r#"{{"tag_name": "{tag}", "name":"Snap 9", "body":"says \"tag_name\":\"v99.0.0\" and \"name\":\"SnapTool.exe\",\"digest\":\"sha256:x\"",
+            "assets":[{{"name":"SnapSetup.exe","label":null,"digest":"sha256:{b}"}},{{"name":"Snap.exe","digest":"sha256:{b}"}},{{"name" : "SnapTool.exe","label":"","digest": "sha256:{sha}"}}]}}"#);
         assert_eq!(Release::read(&page("v1.2.3", &a)), Some(Release { version: "1.2.3".into(), sha256: a.clone() }));
-        for bad in [page("nightly", &a), page("v1.2", &a), page("v1.2.3", "short"), page("v1.2.3", &a).replace("Snap.exe", "Other.exe"),
+        for bad in [page("nightly", &a), page("v1.2", &a), page("v1.2.3", "short"), page("v1.2.3", &a).replace("SnapTool.exe", "Other.exe"),
             page("v1.2.3", &a).replace("digest", "size"), String::new(), "<html>".into(), "\"tag_name\"".into(), "\"tag_name\":\"v1.2.3".into()] {
             assert_eq!(Release::read(&bad), None, "{bad}");
         }
@@ -395,7 +398,7 @@ mod tests {
         let dir = std::env::current_dir().unwrap().join("target/test-out/swap");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        let exe = dir.join("Snap.exe");
+        let exe = dir.join(EXE);
         let (new, old) = beside(&exe);
         let is = |p: &Path, t: &str| assert_eq!(fs::read_to_string(p).unwrap(), t);
         fs::write(&exe, "one").unwrap();
@@ -418,7 +421,7 @@ mod tests {
     #[ignore]
     fn github_answers() {
         let r = Release::read(&String::from_utf8_lossy(&get(LATEST, 4 << 20).unwrap())).unwrap();
-        let file = get(&format!("{SITE}/releases/download/v{}/Snap.exe", r.version), 32 << 20).unwrap();
+        let file = get(&format!("{SITE}/releases/download/v{}/{EXE}", r.version), 32 << 20).unwrap();
         println!("version {} with {} bytes", r.version, file.len());
         assert_eq!(sha256(&file), r.sha256);
         assert!(get("https://api.github.com/repos/Kh8da/Snap/releases/tags/none", 4 << 20).unwrap_err().contains("404"));
