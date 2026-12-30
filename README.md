@@ -12,16 +12,16 @@
 
 ![The Snap editor](assets/readme/editor.png)
 
-Snap copies your shot the moment you let go of the mouse. Saving, drawing and pinning are there when you want them and out of the way when you don't.
+Snap copies your shot the moment you let go of the mouse. You can also save it, draw on it or pin it to your screen, and hide the buttons you don't use.
 
 ## Install
 
 1. Download `SnapSetup.exe` from the [latest release](https://github.com/Kh8da/Snap/releases/latest) and open it.
-2. Choose your options and press **Install**. It needs no administrator rights.
+2. Choose your options and press **Install**. You don't need administrator rights.
 
 Snap is not code-signed, so Windows may show a blue "Windows protected your PC" window the first time. Choose **More info**, then **Run anyway**. Each release lists SHA-256 checksums, and you can build it yourself from this source.
 
-Prefer not to install? Download `Snap.exe` and run it from any folder. It is the same program.
+If you'd rather not install anything, download `Snap.exe` and run it from any folder. It's the same program.
 
 ![The installer](assets/readme/installer.png)
 
@@ -38,7 +38,7 @@ Prefer not to install? Download `Snap.exe` and run it from any folder. It is the
 - **Full mode** opens the editor first: arrows, boxes, pen, text, highlighter and blur. `Tab` switches modes while capturing.
 - **Pin** keeps a shot on top of your other windows. Scroll over it to resize it.
 - The magnifier shows single pixels and their colour.
-- Every shortcut, button and drawing tool can be changed or hidden in the settings. Click the tray icon to open them.
+- You can change or hide every shortcut, button and drawing tool in the settings. Click the tray icon to open them.
 
 ![Settings](assets/readme/settings.png)
 
@@ -46,23 +46,23 @@ Prefer not to install? Download `Snap.exe` and run it from any folder. It is the
 
 The installer and the settings both let you:
 
-- **Replace Snipping Tool.** `PrtSc` opens Snap instead. On by default. Turn it off and Windows gets the key back, while Snap moves to `Ctrl` + `Shift` + `PrtSc`.
-- **Remove Snipping Tool.** Off by default. It removes the app for your user account only, and the Microsoft Store can bring it back.
+- **Replace Snipping Tool** (on by default), so `PrtSc` opens Snap. If you turn this off, Windows gets the key back and Snap moves to `Ctrl` + `Shift` + `PrtSc`.
+- **Remove Snipping Tool** (off by default). This only removes it for your user account, and you can get it back from the Microsoft Store.
 
 `Win` + `Shift` + `S` is built into Windows and stays with Windows. If you remove Snipping Tool, that shortcut does nothing.
 
 ## Good to know
 
 - Works on Windows 10 and 11, 64-bit.
-- Snap goes online only to look for updates: a minute after it starts and then once a day. It asks GitHub for the latest release and sends nothing about you or your shots. Turn off **Update automatically** and it never goes online by itself.
+- Snap only goes online to look for updates, a minute after it starts and then once a day. It asks GitHub for the latest release and sends nothing about you or your shots. With **Update automatically** off, it never goes online by itself.
 - Some games in exclusive fullscreen may come out black.
 - Settings live in `snap.ini` next to the program.
 
 ## Updates
 
-Snap keeps itself up to date from the [releases](https://github.com/Kh8da/Snap/releases) on this page. It downloads a new version in the background, checks it against the SHA-256 checksum GitHub lists for it, and switches over while you are away from the PC. Your settings stay.
+Snap updates itself from the [releases](https://github.com/Kh8da/Snap/releases) here. It downloads a new version in the background, checks it against the SHA-256 checksum on GitHub, and switches over while you're away from the PC. You keep your settings.
 
-**Settings > Update automatically** turns this off, and **Check now** looks right away. Versions before 1.1.0 cannot update themselves, so install 1.1.0 or later once by hand.
+You can turn this off with **Update automatically** in the settings, or press **Check now** to look right away. Versions before 1.1.0 can't update themselves, so you'll have to install 1.1.0 or later by hand once.
 
 ## Uninstall
 
