@@ -85,8 +85,8 @@ unsafe fn finish(h: HWND, out: Out) {
     DestroyWindow(h);
     let State { scene, back, .. } = *s;
     drop(back);
-    if scene.full != config::get().full {
-        app::saved_config(config::update(|c| c.full = scene.full));
+    if let Some(full) = scene.chosen.filter(|f| *f != config::get().full) {
+        app::saved_config(config::update(|c| c.full = full));
     }
     match out {
         Out::Simple(r) => app::post(Action::Simple(scene.shot, r)),

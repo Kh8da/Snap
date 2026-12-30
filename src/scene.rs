@@ -143,7 +143,10 @@ pub struct Scene {
     sprites: RefCell<Vec<(Kind, Rect, u64, Rc<Sprite>)>>,
     /// The magnifier's shadow, for the size and scale it was made for.
     shadow: RefCell<Option<((i32, i32), f32, Sprite)>>,
-    pub full: bool,
+    /// Stay in the editor after a shot, instead of copying right away.
+    full: bool,
+    /// The mode picked on the switch, if it was used. Only this is remembered.
+    pub chosen: Option<bool>,
     cfg: Config,
     phase: Phase,
     grab: Grab,
@@ -192,6 +195,7 @@ impl Scene {
             at: shot.cursor,
             shot,
             full,
+            chosen: None,
             cfg,
             phase: if sel.is_some() { Phase::Edit } else { Phase::Idle },
             grab: Grab::None,
@@ -705,7 +709,7 @@ impl Scene {
                         return Out::Cancel;
                     }
                     if all.has(p) {
-                        self.full = full.has(p) || self.full && !simple.has(p);
+                        self.choose(full.has(p) || self.full && !simple.has(p));
                         return Out::None;
                     }
                 }
@@ -750,6 +754,11 @@ impl Scene {
                 Out::None
             }
         }
+    }
+
+    fn choose(&mut self, full: bool) {
+        self.full = full;
+        self.chosen = Some(full);
     }
 
     fn reach(&self) -> i32 {
@@ -864,7 +873,7 @@ impl Scene {
         let edit = self.phase == Phase::Edit && self.grab == Grab::None;
         match vk {
             VK_ESCAPE => return self.back(),
-            VK_TAB if self.phase == Phase::Idle => self.full = !self.full,
+            VK_TAB if self.phase == Phase::Idle => self.choose(!self.full),
             VK_RETURN if self.typing() => {
                 if shift {
                     self.edit_text(|t| t.push('\n'));

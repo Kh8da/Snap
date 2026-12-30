@@ -98,8 +98,24 @@ fn the_switch_and_tab_change_mode_without_starting_a_shot() {
     s.pressed((full.l + 5, full.t + 5));
     s.released((full.l + 5, full.t + 5));
     assert!(s.full && s.phase == Phase::Idle);
+    assert_eq!(s.chosen, Some(true));
     s.key(VK_TAB, false, false);
     assert!(!s.full);
+    assert_eq!(s.chosen, Some(false));
+    // The choice outlives the shot that follows it.
+    assert!(matches!(drag(&mut s, (100, 300), (500, 700)), Out::Simple(_)));
+    assert_eq!(s.chosen, Some(false));
+}
+
+#[test]
+fn drawing_on_one_shot_does_not_choose_full_mode() {
+    // As the Draw button does it: the editor opens while Simple is the mode.
+    let mut s = Scene::new(shot(), Some(Rect::new(100, 300, 900, 800)), true, Config::default());
+    click(&mut s, Act::Tool(0));
+    drag(&mut s, (200, 400), (400, 600));
+    s.key(VK_TAB, false, false);
+    assert_eq!(click(&mut s, Act::Finish(Finish::Copy)), Out::Finish(Finish::Copy));
+    assert_eq!(s.chosen, None);
 }
 
 #[test]
