@@ -95,11 +95,7 @@ pub fn run(first_run: bool) {
             post(Action::Notify(format!("Snap is ready. Press {key}, then drag an area or click a window.")));
         }
         SetTimer(h, REST, 1500, None);
-        let mut m: MSG = std::mem::zeroed();
-        while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {
-            TranslateMessage(&m);
-            DispatchMessageW(&m);
-        }
+        win::run_messages();
         tray(NIM_DELETE);
         // Let a save that has already started finish.
         for _ in 0..500 {

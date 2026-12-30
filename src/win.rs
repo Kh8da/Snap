@@ -116,3 +116,24 @@ pub fn next_frame(h: HWND) {
         PostMessageW(h, WM_FRAME, 0, 0);
     }
 }
+
+/// Handles messages until the program should end.
+///
+/// Windows hands out posted messages, such as `WM_FRAME`, before any mouse
+/// movement. Left at that, the cursor would go unnoticed for as long as something
+/// is animating, so every other turn goes to the mouse and keyboard first.
+pub fn run_messages() {
+    unsafe {
+        let mut m: MSG = std::mem::zeroed();
+        let mut input_first = false;
+        loop {
+            input_first = !input_first;
+            let input = input_first && PeekMessageW(&mut m, null_mut(), 0, 0, PM_REMOVE | PM_QS_INPUT) != 0;
+            if !input && GetMessageW(&mut m, null_mut(), 0, 0) <= 0 {
+                return;
+            }
+            TranslateMessage(&m);
+            DispatchMessageW(&m);
+        }
+    }
+}

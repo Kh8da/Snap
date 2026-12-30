@@ -128,11 +128,7 @@ pub fn run(from: Option<PathBuf>) {
         }
         present(h);
         card::reveal(h);
-        let mut m: MSG = std::mem::zeroed();
-        while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {
-            TranslateMessage(&m);
-            DispatchMessageW(&m);
-        }
+        win::run_messages();
     }
 }
 
