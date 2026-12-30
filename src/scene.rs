@@ -126,6 +126,13 @@ struct Lens {
     /// Which side of the cursor it hangs on: 1 right or below, -1 left or above.
     side: [f32; 2],
     placed: bool,
+    /// Its centre when it was last drawn.
+    last: [f32; 2],
+    /// It hangs over onto the next monitor: since when, and where the cursor was.
+    /// Passing through is no reason to swing, staying there is.
+    over: bool,
+    wait: f32,
+    from: (i32, i32),
 }
 /// The magnifier is this many screen pixels across.
 const LENS: i32 = 17;
@@ -339,47 +346,91 @@ impl Scene {
         self.cfg.magnifier && self.phase != Phase::Edit && !over
     }
 
-    /// Where the magnifier's centre wants to be, counted from the cursor.
+    /// Its width at rest.
+    fn lens_size(&self) -> f32 {
+        LENS as f32 * (8. * self.mon().scale).round()
+    }
+    /// Where its centre belongs, seen from the cursor.
     fn lens_goal(&self) -> [f32; 2] {
-        let k = self.mon().scale;
-        let arm = (LENS as f32 * (8. * k).round()) / 2. + 24. * k;
+        let arm = self.lens_size() / 2. + 24. * self.mon().scale;
         self.motion.lens.side.map(|s| s * arm)
     }
+    /// The area it covers at rest with its centre `arm` away from the cursor.
+    fn lens_rect(&self, arm: [f32; 2]) -> Rect {
+        let (n, half) = (self.lens_size() as i32, self.lens_size() / 2.);
+        Rect::xywh((self.at.0 as f32 + arm[0] - half).round() as i32, (self.at.1 as f32 + arm[1] - half).round() as i32, n, n)
+    }
+    /// Whether monitors show every part of `r`.
+    fn on_screen(&self, r: Rect) -> bool {
+        self.shot.monitors.iter().map(|m| m.rect.and(&r).area()).sum::<i64>() >= r.area()
+    }
+    /// It goes straight to its place instead of swinging there.
+    fn lens_still(&self) -> bool {
+        !self.motion.on || !self.motion.lens.placed || !self.lens_on()
+    }
 
-    /// Picks the side with room, holding on to the current one near the limit.
-    fn lens_sides(&mut self) {
-        let m = self.mon();
-        let need = LENS as f32 * (8. * m.scale).round() + 24. * m.scale;
-        let slack = 36. * m.scale;
-        let (at, r) = ([self.at.0 as f32, self.at.1 as f32], m.rect);
-        for (i, end) in [r.r as f32, r.b as f32].into_iter().enumerate() {
-            let side = &mut self.motion.lens.side[i];
-            let room = end - at[i] - need;
-            if *side == 0. {
-                *side = 1.;
+    /// Changes sides where it no longer fits beside the cursor, and stays there
+    /// until it does not fit on that side either.
+    fn lens_sides(&mut self, dt: f32) {
+        let (m, still, at) = (self.mon(), self.lens_still(), self.at);
+        for s in self.motion.lens.side.iter_mut().filter(|s| **s == 0.) {
+            *s = 1.;
+        }
+        let goal = self.lens_goal();
+        let fits = |arm: [f32; 2]| {
+            let r = self.lens_rect(arm);
+            [r.l >= m.rect.l && r.r <= m.rect.r, r.t >= m.rect.t && r.b <= m.rect.b]
+        };
+        let (here, there) = (fits(goal), fits(goal.map(|g| -g)));
+        let flip = [!here[0] && there[0], !here[1] && there[1]];
+        let over = !still && self.on_screen(self.lens_rect(goal)) && flip.contains(&true);
+        let l = &mut self.motion.lens;
+        let strayed = (at.0 - l.from.0).abs().max((at.1 - l.from.1).abs()) as f32 > 60. * m.scale;
+        if !over || !l.over || strayed {
+            (l.wait, l.from) = (0., at);
+        } else {
+            l.wait += dt;
+        }
+        l.over = over && l.wait < 0.1;
+        if !l.over {
+            (0..2).filter(|i| flip[*i]).for_each(|i| l.side[i] = -l.side[i]);
+        }
+    }
+
+    /// Keeps it on the screen without ever making it jump: it may be pushed along
+    /// by an edge, but is never put anywhere it was not already next to.
+    fn lens_keep(&mut self) {
+        let (goal, still, at) = (self.lens_goal(), self.lens_still(), [self.at.0 as f32, self.at.1 as f32]);
+        let (m, half) = (self.mon().rect, self.lens_size() / 2.);
+        let free = self.on_screen(self.lens_rect(self.motion.lens.arm.map(|a| a.x)));
+        let l = &mut self.motion.lens;
+        for (i, (lo, hi)) in [(m.l, m.r), (m.t, m.b)].into_iter().enumerate() {
+            if still {
+                l.arm[i] = Spring { x: goal[i], v: 0. };
+            } else if !free {
+                let (lo, hi) = ((lo as f32 + half).min(l.last[i]), (hi as f32 - half).max(l.last[i]));
+                let x = (at[i] + l.arm[i].x).clamp(lo, hi) - at[i];
+                if (l.arm[i].x - x) * l.arm[i].v > 0. {
+                    l.arm[i].v = 0.;
+                }
+                l.arm[i].x = x;
             }
-            if room < 0. {
-                *side = -1.;
-            } else if room > slack {
-                *side = 1.;
-            }
+            l.last[i] = at[i] + l.arm[i].x;
         }
     }
 
     fn lens_step(&mut self, dt: f32) {
-        self.lens_sides();
-        let arm = self.lens_goal();
-        let still = !self.motion.on || !self.motion.lens.placed || !self.lens_on();
-        let l = &mut self.motion.lens;
-        l.placed = true;
-        for i in 0..2 {
-            if still {
-                l.arm[i] = Spring { x: arm[i], v: 0. };
-            } else {
-                l.arm[i].step(arm[i], dt, 0.42, 0.78);
-                l.arm[i].land(arm[i]);
+        self.lens_sides(dt);
+        let goal = self.lens_goal();
+        if !self.lens_still() {
+            for (a, to) in self.motion.lens.arm.iter_mut().zip(goal) {
+                // Enough friction never to swing past its place and back.
+                a.step(to, dt, 0.3, 1.);
+                a.land(to);
             }
         }
+        self.lens_keep();
+        self.motion.lens.placed = true;
     }
 
     fn thumb_to(&self) -> f32 {
@@ -407,7 +458,7 @@ impl Scene {
     fn lens_moving(&self) -> bool {
         let arm = self.lens_goal();
         let l = &self.motion.lens;
-        self.motion.on && self.lens_on() && (0..2).any(|i| l.arm[i].x != arm[i] || l.arm[i].v != 0.)
+        self.motion.on && self.lens_on() && (l.over || (0..2).any(|i| l.arm[i].x != arm[i] || l.arm[i].v != 0.))
     }
 
     /// The magnifier now. It stretches along the way it swings, like a drop.
@@ -417,13 +468,24 @@ impl Scene {
         }
         let m = self.mon();
         let l = &self.motion.lens;
-        let side = LENS as f32 * (8. * m.scale).round();
-        let pull = |v: f32| (v.abs() * 0.028).min(side * 0.42);
+        let side = self.lens_size();
+        let pull = |v: f32| (v.abs() * 0.022).min(side * 0.42);
+        let (n, rest) = (side as i32, self.lens_rect(l.arm.map(|a| a.x)));
+        // Grows by the same whole pixels on both sides, so its centre stays put.
+        let shape = |sx: f32, sy: f32| {
+            let half = |more: f32| (more / 2.).round() as i32;
+            let (x, y) = (half(sx - sy * 0.45), half(sy - sx * 0.45));
+            Rect::xywh(rest.l - x, rest.t - y, n + x * 2, n + y * 2)
+        };
         let (sx, sy) = (pull(l.arm[0].v), pull(l.arm[1].v));
-        let (w, h) = (side + sx - sy * 0.45, side + sy - sx * 0.45);
-        let (x, y) = (self.at.0 as f32 + l.arm[0].x, self.at.1 as f32 + l.arm[1].x);
-        let r = Rect::xywh((x - w / 2.).round() as i32, (y - h / 2.).round() as i32, w.round() as i32, h.round() as i32);
-        Some(r.keep_in(&m.rect))
+        let r = shape(sx, sy);
+        if self.on_screen(r) {
+            return Some(r);
+        }
+        // Beside an edge it stretches only as far as there is room.
+        let room = |a: i32, b: i32| (a.min(b).max(0) * 2) as f32;
+        let (x, y) = (room(rest.l - m.rect.l, m.rect.r - rest.r), room(rest.t - m.rect.t, m.rect.b - rest.b));
+        Some(shape(sx.min(x), sy.min(y)))
     }
 
     fn views(&self) -> Vec<View> {
@@ -501,9 +563,9 @@ impl Scene {
         let (views, bar) = (self.views(), self.bar());
         let old: Vec<Rect> = views.iter().map(|v| self.reach_of(v)).collect();
         let out = f(self);
-        self.lens_sides();
+        self.lens_sides(0.);
+        self.lens_keep();
         if !self.motion.on {
-            self.lens_step(0.);
             self.motion.thumb = Spring { x: self.thumb_to(), v: 0. };
         }
 

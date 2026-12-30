@@ -197,25 +197,16 @@ fn the_magnifier_glides_round_the_cursor_at_an_edge() {
         assert!(!s.moving());
     }
 
-    // Follow the cursor to the right edge and watch every frame.
+    // After an edge it stays on its new side when the cursor moves away again.
     s.moved((4470, 700));
-    let (mut last, mut widest, mut jump) = (s.loupe().unwrap(), 0, 0);
-    for i in 0..120 {
-        let now = s.motion.now + 1. / 120.;
-        s.tick(now);
-        let r = s.loupe().unwrap();
-        assert_eq!(r.and(&Rect::new(1920, 0, 4480, 1440)), r, "always whole and on screen");
-        if i > 30 {
-            jump = jump.max((r.l + r.r - last.l - last.r).abs() / 2);
-        }
-        widest = widest.max(r.w());
-        last = r;
-    }
-    assert!(last.r < 4470, "it ends up on the left");
-    assert!(widest > 150, "it stretches on the way, got {widest}");
-    assert!(jump < 40, "no jumps, got {jump}");
     settle(&mut s);
-    assert!(!s.moving() && s.loupe().unwrap().w() == 136);
+    let left = s.loupe().unwrap();
+    assert!(left.r < 4470 && left.w() == 136 && !s.moving());
+    for p in [(4300, 700), (3500, 720), (2400, 700)] {
+        s.moved(p);
+        assert_eq!(s.loupe().unwrap(), left.shift(p.0 - 4470, p.1 - 700));
+        assert!(!s.moving());
+    }
 }
 
 #[test]
@@ -384,4 +375,65 @@ fn speed_of_moving_the_magnifier() {
     }
     t.sort_by(f64::total_cmp);
     println!("median {:.2} ms, worst {worst:.2} ms", t[150]);
+}
+
+/// Follows the cursor along `path` at 240 frames a second. Returns how far the
+/// magnifier ended up from the cursor, how wide it got, and how often it turned round.
+fn follow(path: impl Fn(i32) -> (i32, i32)) -> ((i32, i32), i32, usize) {
+    let mut s = scene(false);
+    s.moved(path(0));
+    settle(&mut s);
+    let middle = |r: Rect| ((r.l + r.r) / 2, (r.t + r.b) / 2);
+    let (mut was, mut p) = (middle(s.loupe().unwrap()), path(0));
+    let (mut wide, mut turns, mut way) = (0, 0, [0, 0]);
+    for i in 1..500 {
+        let now = s.motion.now + 1. / 240.;
+        s.tick(now);
+        let (old, r0) = (p, was);
+        p = path(i);
+        s.moved(p);
+        let r = s.loupe().unwrap();
+        was = middle(r);
+        wide = wide.max(r.w()).max(r.h());
+        assert!(s.on_screen(r), "always whole and on a monitor: {r:?}");
+        for (n, (moved, cursor)) in [(was.0 - r0.0, p.0 - old.0), (was.1 - r0.1, p.1 - old.1)].into_iter().enumerate() {
+            assert!(moved.abs() <= cursor.abs() + 9, "frame {i}: jumped {moved} while the cursor moved {cursor}");
+            // Which way it goes, seen from the cursor.
+            let d = (moved - cursor).signum();
+            if d != 0 && d != way[n] {
+                turns += (way[n] != 0) as usize;
+                way[n] = d;
+            }
+        }
+    }
+    assert!(!s.moving(), "comes to rest");
+    ((was.0 - p.0, was.1 - p.1), wide, turns)
+}
+
+#[test]
+fn the_magnifier_swings_once_and_never_back() {
+    // Up to the outer edge at several speeds, stopping there.
+    for speed in [1, 2, 5, 12, 40] {
+        let (end, wide, turns) = follow(|i| ((4000 + i * speed).min(4475), 700));
+        assert_eq!((end, turns), ((-92, 92), 0), "speed {speed}");
+        assert!(speed > 2 || wide > 150, "stretches on the way, got {wide}");
+        let (end, _, turns) = follow(|i| (3000, (1000 + i * speed).min(1435)));
+        assert_eq!((end, turns), ((92, -92), 0), "down, speed {speed}");
+        let (end, _, turns) = follow(|i| ((4000 + i * speed).min(4475), (1000 + i * speed).min(1435)));
+        assert_eq!((end, turns), ((-92, -92), 0), "corner, speed {speed}");
+    }
+    // To the edge and a little back: no second swing.
+    let (end, _, turns) = follow(|i| (4475 - (i * 4 - 475).abs().min(300), 700));
+    assert_eq!((end, turns), ((-92, 92), 0));
+}
+
+#[test]
+fn the_magnifier_passes_between_monitors_untouched() {
+    for speed in [4, 8, 20, 60] {
+        assert_eq!(follow(|i| ((1300 + i * speed).min(3000), 700)), ((92, 92), 136, 0), "speed {speed}");
+        assert_eq!(follow(|i| ((3000 - i * speed).max(1100), 700)), ((92, 92), 136, 0), "back, speed {speed}");
+    }
+    // Staying beside the gap brings it over to the cursor's own monitor, once.
+    let (end, _, turns) = follow(|i| ((1500 + i * 4).min(1900), 700));
+    assert_eq!((end, turns), ((-92, 92), 0));
 }
