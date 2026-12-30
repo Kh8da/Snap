@@ -12,7 +12,7 @@
 
 ![The Snap editor](assets/readme/editor.png)
 
-Snap copies your shot the moment you let go of the mouse. You can also save it, draw on it or pin it to your screen, and hide the buttons you don't use.
+**Snap is a free screenshot tool for Windows 10 and 11 that you can use instead of Snipping Tool.** It copies your shot the moment you let go of the mouse. You can also save it, draw on it or pin it to your screen, and hide the buttons you don't use.
 
 ## Install
 
@@ -59,6 +59,28 @@ The installer and the settings both let you:
 - Some games in exclusive fullscreen may come out black.
 - Settings live in `snap.ini` next to the program.
 
+## Questions and answers
+
+### How do I take a screenshot of part of my screen?
+
+Press `PrtSc`, drag over the area and let go. The shot is copied, so you can paste it with `Ctrl` + `V`.
+
+### How do I make PrtSc open Snap instead of Snipping Tool?
+
+Leave **Replace Snipping Tool** on. It's on by default, and you can change it in the installer or the settings.
+
+### Can I blur something or draw on a screenshot?
+
+Yes. Full mode opens an editor with arrows, boxes, pen, text, highlighter and blur. Press `Tab` while capturing to switch to it.
+
+### Does Snap upload my screenshots?
+
+No. Snap only goes online to look for updates, and it sends nothing about you or your shots.
+
+### Is Snap free?
+
+Yes, and it's open source under the MIT License.
+
 ## Updates
 
 Snap updates itself from the [releases](https://github.com/Kh8da/Snap/releases) here. It downloads a new version in the background, checks it against the SHA-256 checksum on GitHub, and switches over while you're away from the PC. You keep your settings.
@@ -85,6 +107,14 @@ Unattended use:
 SnapSetup.exe --quiet [--dir=C:\Folder] [--no-startup] [--keep-snipping-key] [--remove-snipping-tool]
 SnapTool.exe --uninstall --quiet [--keep-settings]
 ```
+
+## More from Kh8da
+
+- [Lyric Status](https://github.com/Kh8da/lyric-status): live song lyrics on your Discord profile
+- [Lurk](https://github.com/Kh8da/lurk): watches Twitch for you and claims the drops
+- [unhidden](https://github.com/Kh8da/unhidden): a Steam account switcher that shows the accounts Steam hides
+- [freezetime](https://github.com/Kh8da/freezetime): pauses your music when a CS2 round goes live
+- [BestMessageLogger](https://github.com/Kh8da/BestMessageLogger): a Vencord plugin that shows deleted and edited Discord messages
 
 ## Made by
 
